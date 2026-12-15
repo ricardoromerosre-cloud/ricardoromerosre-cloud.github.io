@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meeting-copilot — a personal meeting recorder and transcriber</title>
+<meta name="description" content="meeting-copilot is a personal Windows tray app by Ricardo Romero that detects meetings from his own Google Calendar and records and transcribes them locally.">
+<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:2.5rem auto;padding:0 1rem;line-height:1.6;color:#1f2328}h1,h2{line-height:1.25}a{color:#0b57d0}footer{margin-top:3rem;font-size:.9rem;color:#555;border-top:1px solid #ddd;padding-top:1rem}.es{background:#f6f8fa;border-left:4px solid #0b57d0;padding:.5rem 1rem;margin:1.5rem 0}</style>
+</head>
+<body>
+<h1>meeting-copilot</h1>
+<p><strong>meeting-copilot</strong> is a small personal Windows tray application written by <strong>Ricardo Romero</strong> for his own use. It is not a commercial product and it is not offered to the public.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li>Reads the developer's <strong>own</strong> Google Calendar events (read-only) to know when a Zoom or Google Meet meeting is about to start.</li>
+  <li>Records the meeting audio <strong>locally</strong> on the developer's PC and transcribes it locally with an open-source speech-to-text model (Whisper). Audio never leaves the computer.</li>
+  <li>Saves only the resulting text transcript and a small metadata file into a folder in the developer's <strong>own</strong> Google Drive, organised by client or company.</li>
+</ul>
+
+<h2>Google data and permissions</h2>
+<p>The app asks for a single read-only Google permission: <code>https://www.googleapis.com/auth/calendar.events.readonly</code> (view events on calendars). It is used only to detect and label meetings. Calendar data is processed on the user's PC; it is not shared, sold, or sent to the developer or to any third party.</p>
+<p>meeting-copilot's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p>Read the full <a href="privacy.html">Privacy Policy</a>.</p>
+
+<h2>Contact</h2>
+<p>Questions or requests: <a href="mailto:ricardo.romero.sre@gmail.com">ricardo.romero.sre@gmail.com</a></p>
+
+<div class="es" lang="es">
+<p><strong>Nota en español:</strong> meeting-copilot es una herramienta personal de Ricardo Romero para Windows. Lee en modo solo lectura sus propios calendarios de Google para detectar reuniones, graba y transcribe el audio de forma local en su PC, y guarda únicamente la transcripción en su propio Google Drive. No comparte, vende ni envía datos a terceros. Consulta la <a href="privacy.html">política de privacidad</a> (en inglés). Contacto: <a href="mailto:ricardo.romero.sre@gmail.com">ricardo.romero.sre@gmail.com</a>.</p>
+</div>
+
+<footer>
+<p>meeting-copilot &middot; a personal project by Ricardo Romero &middot; <a href="privacy.html">Privacy Policy</a></p>
+</footer>
+</body>
+</html>
