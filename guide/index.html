@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meeting-copilot guide</title>
+<meta name="description" content="User guide for meeting-copilot: install, configure, record, transcribe, and file meetings in Google Drive.">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:800px;margin:2.5rem auto;padding:0 1rem;line-height:1.6;color:#1f2328}
+h1,h2,h3,h4{line-height:1.25}
+h1{margin-bottom:.4rem}
+h2{margin-top:2.4rem;padding-top:1.1rem;border-top:1px solid #ddd;scroll-margin-top:1rem}
+h3{margin-top:1.6rem;scroll-margin-top:1rem}
+h4{font-size:1.02rem;margin:1.35rem 0 .35rem;scroll-margin-top:1rem}
+a{color:#0b57d0}
+p,ul,ol{overflow-wrap:break-word}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em;background:#f6f8fa;padding:.1em .35em;border-radius:4px}
+pre{background:#f6f8fa;padding:.85rem 1rem;overflow-x:auto;border-radius:6px;line-height:1.45}
+pre code{background:none;padding:0;font-size:.88rem}
+.table-wrap{margin:1rem 0 1.25rem}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{border-bottom:1px solid #ddd;padding:.45rem .65rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:#f6f8fa;font-weight:600}
+nav.toc{background:#f6f8fa;border-left:4px solid #0b57d0;padding:.6rem 1rem 1rem;margin:1.5rem 0}
+nav.toc ol{margin:.35rem 0 .35rem 1.15rem;padding:0}
+nav.toc li{margin:.28rem 0}
+nav.toc a{text-decoration:none}
+nav.toc a:hover,nav.toc a:focus{text-decoration:underline}
+.back{margin-top:0}
+.here{font-weight:600;color:#1f2328}
+footer{margin-top:3rem;font-size:.9rem;color:#555;border-top:1px solid #ddd;padding-top:1rem}
+footer a{margin-right:.35rem}
+@media (max-width:700px){
+  body{margin:1.25rem auto}
+  h1{font-size:1.7rem}
+  nav.toc{padding:.5rem .75rem .85rem}
+  table,thead,tbody,tr,th,td{display:block;width:auto}
+  thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  tr{border-bottom:1px solid #ddd;padding:.35rem 0 .6rem}
+  td{border:0;padding:.28rem 0}
+  td::before{content:attr(data-label);display:block;font-size:.78rem;font-weight:600;color:#555}
+}
+</style>
+</head>
+<body>
+<p class="back"><a href="../">&larr; meeting-copilot</a> &middot; <a href="../guia/" hreflang="es" lang="es">Español</a> &middot; <span class="here" lang="en" aria-current="page">English</span></p>
+<h1 id="contents">meeting-copilot guide</h1>
+<p><em>Updated: December 16, 2026</em></p>
+
+<p>meeting-copilot is a Windows tray program. It records the microphone and whatever plays through the speakers, transcribes on the PC itself, and writes the text into a Google Drive folder. The audio is not uploaded. Later analysis (summary, client sheet, briefing, questions about past meetings, drafts, and calendar events) is done by the Trabajo assistant, which reads that folder, unless local summarization is turned on on purpose.</p>
+
+<p>This guide describes the program as of commit <code>217bac0</code> and the later fixes on the same branch. Menu labels and log lines are quoted as the program shows them, in Spanish.</p>
+
+<nav class="toc" aria-label="Contents">
+<p><strong>Contents</strong></p>
+<ol>
+  <li><a href="#what-it-does">What it does, end to end</a></li>
+  <li><a href="#install">Install: CPU or CUDA</a></li>
+  <li><a href="#first-run">First run: OAuth and config.toml</a>
+    <ol>
+      <li><a href="#options">Config options</a></li>
+    </ol>
+  </li>
+  <li><a href="#detection">Automatic detection</a>
+    <ol>
+      <li><a href="#zoom">Zoom</a></li>
+      <li><a href="#meet">Google Meet</a></li>
+      <li><a href="#teams">Teams on the PC</a></li>
+      <li><a href="#teams-citrix">Teams inside Citrix</a></li>
+    </ol>
+  </li>
+  <li><a href="#manual">Manual recording and shortcuts</a></li>
+  <li><a href="#auto-stop">Auto-stop</a></li>
+  <li><a href="#transcription">Transcription and speakers</a>
+    <ol>
+      <li><a href="#diarization">Diarization</a></li>
+      <li><a href="#name-a-voice">Naming a voice</a></li>
+    </ol>
+  </li>
+  <li><a href="#vocabulary">Vocabulary</a></li>
+  <li><a href="#panel">Local panel</a></li>
+  <li><a href="#ollama">Ollama and the post_meeting_local flag</a></li>
+  <li><a href="#folders">Drive folders</a>
+    <ol>
+      <li><a href="#files">Files in a meeting</a></li>
+      <li><a href="#metadata">metadata.json</a></li>
+    </ol>
+  </li>
+  <li><a href="#local-audio">Local audio</a></li>
+  <li><a href="#commands">Commands</a></li>
+  <li><a href="#trabajo">Trabajo</a></li>
+  <li><a href="#alerts">Failure alerts</a></li>
+  <li><a href="#logs">Logs and problems</a></li>
+  <li><a href="#update">How to update</a></li>
+</ol>
+</nav>
+
+<h2 id="what-it-does">What it does, end to end</h2>
+<ol>
+  <li>On startup it reads <code>%APPDATA%\meeting-copilot\config.toml</code>, restores the Google token, and looks at the configured calendars (read-only).</li>
+  <li>Every second it watches windows and audio sessions. If a calendar event is in progress and the call matches (Zoom, Meet, or Teams), it starts recording. You can also start it by hand.</li>
+  <li>During the first 10 seconds of an automatic start you can cancel. If you do not, it records the microphone and system loopback as local PCM.</li>
+  <li>While recording you can mark a moment, pause (paused time is not saved as audio), and, if Ollama is running, see live notes in the panel.</li>
+  <li>When it detects the end of the call it waits a grace period (45 seconds by default), notifies you, and stops. It also stops when the event's end time plus that grace period is reached.</li>
+  <li>It transcribes with Whisper (<code>large-v3-turbo</code>). The microphone track is labeled <code>Yo</code>. The system track is split into speakers.</li>
+  <li>It writes <code>transcript.md</code> and <code>metadata.json</code> to Drive. <code>analysis_status</code> is left as <code>pending</code> so Trabajo can pick it up. If there were live notes, it also copies that draft to <code>resumen.md</code>.</li>
+  <li>Local PCM is kept for 14 days after the meeting is archived, then deleted only if the session was already published.</li>
+</ol>
+
+<h2 id="install">Install: CPU or CUDA</h2>
+<p>There are two binaries. They do the same thing. What changes is where Whisper runs.</p>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Build</th><th>Artifact</th><th>When to use it</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Build">CPU</td><td data-label="Artifact"><code>meeting-copilot-windows</code></td><td data-label="When to use it">No GPU needed. Slower transcription.</td></tr>
+    <tr><td data-label="Build">CUDA <code>sm_120</code></td><td data-label="Artifact"><code>meeting-copilot-windows-cuda</code></td><td data-label="When to use it">For an RTX 5080. If the GPU cannot start Whisper, that same binary retries on the CPU.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>If the CUDA DLLs are already installed on the PC, the CUDA build only needs <code>meeting-copilot.exe</code>. You do not need to copy <code>cublas</code>, <code>cudart</code>, or <code>nvrtc</code> again.</p>
+<p>Put the exe wherever you like and open it. The first time, it registers itself to start with Windows (key <code>HKCU\Software\Microsoft\Windows\CurrentVersion\Run</code>, value <code>meeting-copilot</code>).</p>
+<p>The first transcription downloads the Whisper model (about 1.6 GB) to <code>%LOCALAPPDATA%\meeting-copilot\models\</code> and checks its SHA-256. With neural diarization, the first meeting also downloads the sherpa-onnx DLLs and models to <code>%LOCALAPPDATA%\meeting-copilot\models\sherpa\</code>, again with SHA-256. A network connection is needed only that once.</p>
+
+<h2 id="first-run">First run: OAuth and config.toml</h2>
+<ol>
+  <li>In Google Cloud, create an OAuth client of type “Desktop app”. The only permission the program asks for is <code>https://www.googleapis.com/auth/calendar.events.readonly</code>.</li>
+  <li>Save the client JSON on disk. Do not commit it, and do not paste it into chat.</li>
+  <li>Copy <code>config/config.example.toml</code> to <code>%APPDATA%\meeting-copilot\config.toml</code> and fill in paths and email addresses.</li>
+  <li>Run <code>meeting-copilot.exe auth-test</code>. It opens the browser for each account. The authorized address has to match that account in the config; if it does not, delete the token.</li>
+  <li>When it lists upcoming events, access is working. After that, open <code>meeting-copilot.exe</code> (or let it start with Windows).</li>
+</ol>
+<p>Tokens do not go in the TOML. The refresh token is stored in Credential Manager. If it does not fit, it is encrypted with DPAPI at <code>%APPDATA%\meeting-copilot\tokens\&lt;account&gt;.bin</code>.</p>
+<p><code>auth-test --fresh</code> deletes the stored token and asks for consent again.</p>
+
+<h3 id="options">Config options</h3>
+<p>Anything that is not in this list but appears in the example (for example <code>cancel_seconds</code>, <code>early_start_minutes</code>, or the <code>[whisper]</code> section) is ignored. The real values are fixed in the code or in the keys below.</p>
+<p>Defaults in parentheses are what the program uses if you omit the key.</p>
+
+<h4 id="config-root">Root</h4>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>Default</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>schema</code></td><td data-label="Default">required, <code>1</code></td><td data-label="What it does">File version.</td></tr>
+    <tr><td data-label="Key"><code>timezone</code></td><td data-label="Default"><code>Europe/Madrid</code></td><td data-label="What it does">Time zone for folder names.</td></tr>
+    <tr><td data-label="Key"><code>oauth_client_json</code></td><td data-label="Default">required</td><td data-label="What it does">Path to the OAuth client JSON.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-drive"><code>[drive]</code></h4>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>Default</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>root</code></td><td data-label="Default">empty</td><td data-label="What it does">Local folder that Google Drive syncs, the one that holds the meetings. It must exist. Audio is not written here.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-detection"><code>[detection]</code></h4>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>Default</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>citrix</code></td><td data-label="Default"><code>true</code></td><td data-label="What it does">If <code>false</code>, it does not start or stop because of Citrix audio. Local Teams is unchanged.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-diarization"><code>[diarization]</code></h4>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>Default</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>enabled</code></td><td data-label="Default"><code>true</code></td><td data-label="What it does">If <code>false</code>, the system track stays as <code>Otros</code>.</td></tr>
+    <tr><td data-label="Key"><code>backend</code></td><td data-label="Default"><code>neural</code></td><td data-label="What it does"><code>neural</code> or <code>mfcc</code>. Any other value tries the neural backend.</td></tr>
+    <tr><td data-label="Key"><code>threshold</code></td><td data-label="Default"><code>0.75</code></td><td data-label="What it does">Minimum cosine similarity for replacing <code>Hablante N</code> with a saved voice. Between 0 and 1.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-recording"><code>[recording]</code></h4>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>Default</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>save_audio_to_drive</code></td><td data-label="Default"><code>false</code></td><td data-label="What it does">Must stay <code>false</code>. If set to <code>true</code>, the program will not start.</td></tr>
+    <tr><td data-label="Key"><code>local_audio_retention_days</code></td><td data-label="Default"><code>14</code></td><td data-label="What it does">Days local PCM is kept after the meeting is published.</td></tr>
+    <tr><td data-label="Key"><code>toasts</code></td><td data-label="Default"><code>true</code></td><td data-label="What it does">Windows notifications. If they fail, that is written to the log and the tray keeps running. The menu can still cancel.</td></tr>
+    <tr><td data-label="Key"><code>hotkey</code></td><td data-label="Default"><code>ctrl+alt+shift+r</code></td><td data-label="What it does">Record or stop shortcut. An empty string turns it off. Only Ctrl+Alt+Shift plus one letter is accepted.</td></tr>
+    <tr><td data-label="Key"><code>mark_hotkey</code></td><td data-label="Default"><code>ctrl+alt+shift+m</code></td><td data-label="What it does">Mark a moment. An empty string turns it off.</td></tr>
+    <tr><td data-label="Key"><code>pause_hotkey</code></td><td data-label="Default"><code>ctrl+alt+shift+p</code></td><td data-label="What it does">Pause or resume. An empty string turns it off.</td></tr>
+    <tr><td data-label="Key"><code>stop_grace_seconds</code></td><td data-label="Default"><code>45</code></td><td data-label="What it does">Seconds of warning before stopping when the end is detected.</td></tr>
+    <tr><td data-label="Key"><code>silence_toast</code></td><td data-label="Default"><code>false</code></td><td data-label="What it does">If <code>true</code>, notify when the microphone and the system have both been silent for more than 3 minutes.</td></tr>
+    <tr><td data-label="Key"><code>mic_silent_seconds</code></td><td data-label="Default"><code>60</code></td><td data-label="What it does">Notify if the microphone is silent or muted and there is voice on the system track.</td></tr>
+    <tr><td data-label="Key"><code>system_silent_seconds</code></td><td data-label="Default"><code>90</code></td><td data-label="What it does">Notify if no system audio is coming in.</td></tr>
+    <tr><td data-label="Key"><code>alert_retry_seconds</code></td><td data-label="Default"><code>300</code></td><td data-label="What it does">Minimum time between repeated alerts for the same problem.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-ollama"><code>[ollama]</code></h4>
+<p>Used only while a call is in progress.</p>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>Default</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>enabled</code></td><td data-label="Default"><code>true</code></td><td data-label="What it does">If <code>false</code>, Ollama is not called.</td></tr>
+    <tr><td data-label="Key"><code>url</code></td><td data-label="Default"><code>http://localhost:11434</code></td><td data-label="What it does">Local service.</td></tr>
+    <tr><td data-label="Key"><code>model</code></td><td data-label="Default"><code>qwen2.5:14b-instruct</code></td><td data-label="What it does">Model for the live notes.</td></tr>
+    <tr><td data-label="Key"><code>embed_model</code></td><td data-label="Default"><code>nomic-embed-text</code></td><td data-label="What it does">Only if <code>post_meeting_local</code> is on, for the index.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-llm"><code>[llm]</code></h4>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>Default</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>post_meeting_local</code></td><td data-label="Default"><code>false</code></td><td data-label="What it does">If <code>false</code>, Trabajo writes the summary, the client sheet, the briefing, and the answers about past meetings. If <code>true</code>, Ollama does that on this PC.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-accounts"><code>[accounts.&lt;name&gt;]</code></h4>
+<p>One section per configured account. The section name is that account's name in the config.</p>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>email</code></td><td data-label="What it does">That account's address. <code>auth-test</code> requires it to match.</td></tr>
+    <tr><td data-label="Key"><code>domain</code></td><td data-label="What it does">Your own domain. It does not count as a client.</td></tr>
+    <tr><td data-label="Key"><code>folder</code></td><td data-label="What it does">Expected folder name. The real path is decided by the classification below.</td></tr>
+    <tr><td data-label="Key"><code>client_subfolder</code></td><td data-label="What it does"><code>single-external-domain</code> or <code>off</code>. Default <code>off</code>. With <code>single-external-domain</code>, the meeting can go into a subfolder based on the email domain.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h4 id="config-classification"><code>[classification]</code></h4>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Key</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Key"><code>self_emails</code></td><td data-label="What it does">Your own addresses. They do not count as an external attendee.</td></tr>
+    <tr><td data-label="Key"><code>generic_domains</code></td><td data-label="What it does">Domains that are not a client (<code>gmail.com</code>, <code>outlook.com</code>, and so on). The example includes the list.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="detection">Automatic detection</h2>
+<p>The program checks the calendar every minute. It starts on its own only when both of these are true:</p>
+<ul>
+  <li>There is an event from 2 minutes before the start time until the end time.</li>
+  <li>The screen or the audio matches the event's link.</li>
+</ul>
+<p>If the event is in that window and nothing is recording yet, every 15 seconds the log writes <code>detección:</code> lines with what it sees.</p>
+<p>When it starts on its own, a notification says you can cancel. The notification's <strong>Cancelar</strong> button, or “Cancelar (10 s)” in the menu, throws the recording away during those 10 seconds and does not create a Drive folder. After 10 seconds, cancel no longer discards it: you have to stop and transcribe, or let auto-stop finish it.</p>
+
+<h3 id="zoom">Zoom</h3>
+<p>It counts as a call if any of these is true:</p>
+<ul>
+  <li>The title contains “zoom meeting” or “zoom webinar”.</li>
+  <li>There is a window of class <code>ConfMultiTabContentWndClass</code> or <code>ZPContentViewWndClass</code>.</li>
+  <li><code>CptHost.exe</code> is running.</li>
+  <li><code>Zoom.exe</code> is running and also has an audio session.</li>
+</ul>
+<p>It is treated as over when the meeting window and <code>CptHost.exe</code> are both gone, or when <code>Zoom.exe</code>'s audio session ends.</p>
+
+<h3 id="meet">Google Meet</h3>
+<p>It counts if a window title starts with <code>Meet -</code> or contains <code>meet.google.com</code>, or if Chrome or Edge has playback audio.</p>
+<p>It is treated as over when that tab disappears or the browser audio ends.</p>
+
+<h3 id="teams">Teams on the PC</h3>
+<p>It counts if <code>ms-teams.exe</code> or <code>Teams.exe</code> has a window with “| Microsoft Teams” or the microphone (including the Teams WebView2), or if the browser shows that title and has the microphone.</p>
+<p>It is treated as over when the microphone session ends or the window closes.</p>
+
+<h3 id="teams-citrix">Teams inside Citrix</h3>
+<p>If <code>detection.citrix</code> is <code>true</code> and the event is a Teams meeting, audio from <code>wfica32.exe</code>, <code>CDViewer.exe</code>, <code>HdxRtcEngine.exe</code>, or <code>HdxTeams.exe</code> (capture or playback) starts recording as <code>teams-vdi</code>. It is treated as over when that audio stops. With <code>citrix = false</code> this path does not exist; local Teams still works.</p>
+<p>The platform is stored in metadata as <code>zoom</code>, <code>google-meet</code>, <code>teams</code>, or <code>teams-vdi</code>.</p>
+
+<h2 id="manual">Manual recording and shortcuts</h2>
+<p>Tray menu, right-click the green icon:</p>
+<ul>
+  <li>Empezar grabación — start recording</li>
+  <li>Parar y transcribir — stop and transcribe</li>
+  <li>Marcar momento — mark a moment</li>
+  <li>Pausar / reanudar — pause / resume</li>
+  <li>Abrir panel — open the panel</li>
+  <li>Cancelar (10 s) — cancel (10 s)</li>
+  <li>Salir — quit</li>
+</ul>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Shortcut</th><th>Action</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Shortcut">Ctrl+Alt+Shift+R</td><td data-label="Action">If it is not recording, start. If it is recording, stop and transcribe.</td></tr>
+    <tr><td data-label="Shortcut">Ctrl+Alt+Shift+M</td><td data-label="Action">Insert a ⭐ mark in the transcript, with the time.</td></tr>
+    <tr><td data-label="Shortcut">Ctrl+Alt+Shift+P</td><td data-label="Action">Pause or resume. Audio is not saved while paused. The transcript shows <code>[pausa mm:ss–mm:ss]</code>. A notification confirms the pause and the resume.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>A shortcut that is not Ctrl+Alt+Shift plus one letter is ignored, and the program keeps running without it.</p>
+<p>If you start by hand between 5 minutes before the event and 60 seconds after it ends, the recording uses that event's title, attendees, and folder. If there are several, it prefers the one in progress and, otherwise, the one that starts later. With no event in that window it goes to <code>_Entrada</code> and does not stop itself: use “Parar y transcribir” or the R shortcut. If Zoom, Meet, Teams, or Citrix appears in the middle of a manual recording, from then on it can stop itself.</p>
+<p>While recording, the icon tooltip shows the elapsed time, the microphone level (and whether the endpoint is muted), the system level, and the seconds of total silence.</p>
+
+<h2 id="auto-stop">Auto-stop</h2>
+<p>When the platform signal disappears, or when the clock passes the event's end time, it enters a grace period of <code>stop_grace_seconds</code> (45). The notification says “Parando en N s — Seguir grabando” (stopping in N s — keep recording).</p>
+<ul>
+  <li>If you press <strong>Seguir grabando</strong> (keep recording), the stop is postponed. It can stop itself again only after the call looks active once more and then ends.</li>
+  <li>If you press nothing, when the grace period ends it stops, transcribes, and archives.</li>
+  <li>The log writes <code>auto-stop:</code> and the signal that triggered it (Zoom window, Meet audio, Teams microphone, Citrix audio, or the end of the event).</li>
+</ul>
+<p>This applies to automatic recordings and to manual ones that ended up tied to an event or a platform.</p>
+
+<h2 id="transcription">Transcription and speakers</h2>
+<p>Whisper runs locally. The model is <code>large-v3-turbo</code>. The CUDA build tries the GPU; if it cannot, it uses the CPU. An empty or silent track is not sent to the model. A track whose language probability is low takes the language of the other track. Echo of <code>Yo</code> is removed when it repeats what is heard through the speakers, and so are silence annotations.</p>
+<p>Each stage writes its duration to the log: model, microphone Whisper, system Whisper, diarization, summary, and archive.</p>
+
+<h3 id="diarization">Diarization</h3>
+<p>The <code>Yo</code> track is not split. For the system track, after Whisper and before <code>transcript.md</code> is written:</p>
+<ul>
+  <li><code>backend = "neural"</code> (default): pyannote 3.0 plus WeSpeaker ResNet34, through sherpa-onnx loaded at the time. ONNX is not compiled. Speaker count: the event's attendee count minus one, if there is an event; otherwise clustering estimates it.</li>
+  <li>If the download, the hash, or the load fails, it falls back to MFCC and notes it: <code>diarización: neural falló (...); se usa mfcc</code>.</li>
+  <li><code>backend = "mfcc"</code> uses only that fallback, with no download.</li>
+  <li><code>enabled = false</code> leaves the whole system track as <code>Otros</code>.</li>
+</ul>
+<p>Each Whisper segment labeled <code>Otros</code> is assigned to the speaker with the most overlap: <code>Hablante 1</code>, <code>Hablante 2</code>, and so on. If a saved voice is similar above <code>threshold</code>, the transcript uses that name. Voices live in <code>%APPDATA%\meeting-copilot\voces\</code> and are tagged with the backend (<code>neural</code> or <code>mfcc</code>). They are not uploaded to Drive. A voice from one backend is not compared with a voice from the other.</p>
+<p><code>metadata.json</code> lists each speaker with a label, a name if one is known, and seconds spoken, including <code>Yo</code>. <code>speaker_candidates</code> suggests names from the attendees' addresses, excluding yours.</p>
+
+<h3 id="name-a-voice">Naming a voice</h3>
+<p>You need the local audio, which is kept for 14 days. Naming a voice does not delete it.</p>
+<pre><code>meeting-copilot.exe etiquetar "meeting-folder" "Hablante 2=First Last"</code></pre>
+<p>The folder can be absolute or relative to <code>drive.root</code>. The program measures the voice on those lines with the configured backend, saves it on the PC, and rewrites that meeting's <code>transcript.md</code> and <code>metadata.json</code>. If the neural backend cannot load, it does not save an MFCC embedding disguised as a neural one: it warns you and does not touch Drive.</p>
+<p>You can do the same from the panel, under Preguntas (Questions), with a button that plays a clip of the local audio.</p>
+
+<h2 id="vocabulary">Vocabulary</h2>
+<p><code>%APPDATA%\meeting-copilot\vocabulario.txt</code> is one entry per line. The first time the file does not exist, the program creates it with examples of technical terms: FinOps, AWS, Terraform, Kubernetes. You can edit it.</p>
+<p>Those lines, plus the meeting title and the names taken from the attendees, are passed to Whisper as the initial prompt, trimmed so they stay within the size limit. Lines that start with <code>#</code> are ignored.</p>
+
+<h2 id="panel">Local panel</h2>
+<p>“Abrir panel” opens the browser at <code>http://127.0.0.1:&lt;port&gt;/?token=…</code>. The system chooses the port. The token is in the URL, and no other machine is accepted: only this PC. The address is also written to <code>%LOCALAPPDATA%\meeting-copilot\panel.url</code>.</p>
+<p>Three views:</p>
+<ul>
+  <li><strong>Reuniones (Meetings).</strong> Lists what is under <code>drive.root</code>, with a search box. The detail shows the summary, the tasks, and the transcript.</li>
+  <li><strong>Preguntas (Questions).</strong> After archiving, if any <code>Hablante N</code> is still unnamed, or the folder is <code>_Entrada</code>, or there are tasks, a notification says “Tienes N preguntas sobre …” (you have N questions about …) and opens the panel. For a speaker it shows up to three sentences, which can be played from the local PCM, and you confirm a name (a calendar candidate or free text). Confirming does the same thing as <code>etiquetar</code>. You can also move the folder somewhere else inside Drive and confirm who owns a task.</li>
+  <li><strong>En vivo (Live).</strong> While you record, about every 30 seconds Whisper transcribes the new audio, and about every 3 minutes, if Ollama responds, it updates the notes (topics, decisions, open questions). The final transcript, when the call ends, is done again from scratch: the incremental pass does not replace it. Whisper is shut down before the model is called, so the two are not on the GPU at the same time. In this view you can ask about what has been said so far.</li>
+</ul>
+<p>If Ollama is not available, live notes are not generated and the log writes a single line. Recording and the panel continue.</p>
+
+<h2 id="ollama">Ollama and the post_meeting_local flag</h2>
+<p>Ollama is optional and local (<code>http://localhost:11434</code>). No paid API is used.</p>
+<pre><code>winget install Ollama.Ollama
+ollama pull qwen2.5:14b-instruct</code></pre>
+<p><code>nomic-embed-text</code> is needed only if you turn on local history.</p>
+<p>With <code>post_meeting_local = false</code> (the default):</p>
+<ul>
+  <li>During the call, if Ollama responds: live notes, questions about what was said, and detection of commitments (“te mando…”, “lo vemos el martes”). A “¿Recordatorio?” notification with Sí/No stores the accepted ones in <code>proposed_reminders</code>. It does not create the calendar event: Trabajo does that.</li>
+  <li>On archive it uploads <code>transcript.md</code> and <code>metadata.json</code>. If there were live notes, it also uploads <code>resumen.md</code> with that draft.</li>
+  <li>There is no briefing, no client sheet, and no local <code>preguntar</code> / <code>reindexar</code>. Those commands reply that Trabajo handles it and exit successfully, without an error.</li>
+</ul>
+<p>With <code>post_meeting_local = true</code>:</p>
+<ul>
+  <li>Ollama also writes the long summary (decisions, tasks, drafts), updates <code>ficha.md</code> in the account folder, and keeps an index in <code>%LOCALAPPDATA%\meeting-copilot\indice\</code>.</li>
+  <li>About 5 minutes before an event that has a link, if earlier meetings share the title or some attendees, it writes a briefing in <code>%LOCALAPPDATA%\meeting-copilot\briefings\</code> and notifies you.</li>
+</ul>
+<p>If Ollama is not installed or does not respond, there is no Windows notification and the recording does not fail. One log line: <code>ollama: no está; las notas en vivo se omiten</code>.</p>
+
+<h2 id="folders">Drive folders</h2>
+<p><code>drive.root</code> is the meetings folder that is already synced. Inside it, each account has its own folder. When there is a subfolder, it is one folder per company, taken from the email domain.</p>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Situation</th><th>Folder</th><th>Rule</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td data-label="Situation"><code>client_subfolder</code> is <code>off</code></td>
+      <td data-label="Folder"><code>&lt;account folder&gt;/</code></td>
+      <td data-label="Rule">Every meeting for that account, with no subfolder.</td>
+    </tr>
+    <tr>
+      <td data-label="Situation"><code>single-external-domain</code> and exactly one external domain</td>
+      <td data-label="Folder"><code>&lt;account folder&gt;/&lt;domain&gt;/</code></td>
+      <td data-label="Rule">The domain is not generic and is not yours. Several domains, or none: it stays in the account folder, with no subfolder.</td>
+    </tr>
+    <tr>
+      <td data-label="Situation">Classified by the domain with the most attendees</td>
+      <td data-label="Folder"><code>&lt;account folder&gt;/&lt;domain&gt;/</code></td>
+      <td data-label="Rule">The external domain with the most attendees, if there is a single winner.</td>
+    </tr>
+    <tr>
+      <td data-label="Situation">A tie, or no usable domain</td>
+      <td data-label="Folder"><code>&lt;account folder&gt;/_sin-clasificar/</code></td>
+      <td data-label="Rule">The candidates are stored in metadata.</td>
+    </tr>
+    <tr>
+      <td data-label="Situation">No event</td>
+      <td data-label="Folder"><code>_Entrada/</code></td>
+      <td data-label="Rule">Manual recording outside an event's window.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+<p>The domain label is the first part, in lowercase: <code>example.com</code> becomes <code>example</code>. If it clashes with a reserved Windows name, or with <code>_entrada</code> or <code>_sin-clasificar</code>, <code>-cliente</code> is appended.</p>
+<p>If an account's folder name changes, old files are not moved automatically: rename the folder in Drive yourself. From then on the program writes to the new name.</p>
+<p>Each meeting is named <code>YYYY-MM-DD HHmm Title</code>, in the config time zone.</p>
+
+<h3 id="files">Files in a meeting</h3>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>File</th><th>Who writes it</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="File"><code>transcript.md</code></td><td data-label="Who writes it">The app. YAML front matter and lines <code>[hh:mm:ss] Speaker: text</code>, plus ⭐ marks and pauses.</td></tr>
+    <tr><td data-label="File"><code>metadata.json</code></td><td data-label="Who writes it">The app, and Trabajo when it sets <code>analysis_status</code>.</td></tr>
+    <tr><td data-label="File"><code>resumen.md</code></td><td data-label="Who writes it">Draft of the live notes, if there were any. With <code>post_meeting_local = true</code>, Ollama's long summary. Trabajo may replace it.</td></tr>
+    <tr><td data-label="File"><code>ficha.md</code></td><td data-label="Who writes it">In the account folder, not in the meeting folder. Trabajo. Ollama only if <code>post_meeting_local = true</code>.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>There is no audio in Drive.</p>
+
+<h3 id="metadata">metadata.json</h3>
+<p>Fields Trabajo uses so it does not repeat work:</p>
+<ul>
+  <li><code>schema_version</code>: <code>1</code></li>
+  <li><code>meeting_id</code>: <code>{start_unix}-{account}</code>. It does not change if the same recording is archived again.</li>
+  <li><code>analysis_status</code>: the app leaves it as <code>pending</code>. Trabajo sets it to <code>done</code>. If the same <code>meeting_id</code> is published again and it was already <code>done</code>, it stays <code>done</code>.</li>
+</ul>
+<p>Also included: title, times, duration, account, folder, platform, attendees, language, model, <code>speakers</code>, <code>speaker_candidates</code>, <code>diarization</code> (<code>ok</code>, <code>failed</code>, or <code>off</code>), <code>action_items</code>, <code>proposed_reminders</code>, and <code>follow_up_drafts</code>. The detail of each field is in the project's integration notes (<code>integracion.md</code>).</p>
+
+<h2 id="local-audio">Local audio</h2>
+<p>The PCM (16 kHz, mono, s16le) is in <code>%LOCALAPPDATA%\meeting-copilot\sessions\&lt;id&gt;\</code>, with <code>mic.pcm</code>, <code>system.pcm</code>, and <code>session.json</code>. It is not uploaded.</p>
+<p>On startup, published sessions older than <code>local_audio_retention_days</code> are deleted. A half-finished or failed session is not deleted by that sweep, so transcription can be retried. A transcription that failed fatally is not retried on its own at the next startup.</p>
+<p>If you close the program in the middle of a recording and open it again, it tries to finish the sessions that were never published.</p>
+
+<h2 id="commands">Commands</h2>
+<p>All of them accept <code>--config</code> with another TOML path. Without that they use <code>%APPDATA%\meeting-copilot\config.toml</code>.</p>
+<pre><code>meeting-copilot.exe
+meeting-copilot.exe run
+meeting-copilot.exe auth-test
+meeting-copilot.exe auth-test --fresh
+meeting-copilot.exe etiquetar "folder" "Hablante 2=Name"
+meeting-copilot.exe preguntar "question"
+meeting-copilot.exe reindexar</code></pre>
+<p>No arguments is the same as <code>run</code>: it opens the tray. <code>--smoke-test</code> is only for CI. Do not use it day to day.</p>
+<p><code>preguntar</code> and <code>reindexar</code> search the local index. With the default <code>post_meeting_local = false</code> they do not call Ollama: they say that Trabajo answers questions about past meetings.</p>
+
+<h2 id="trabajo">Trabajo</h2>
+<p>Trabajo reads Drive. It does not record or transcribe. When it sees <code>analysis_status: pending</code> and a new <code>meeting_id</code>:</p>
+<ul>
+  <li>It writes or replaces <code>resumen.md</code> (summary, decisions, tasks, next steps).</li>
+  <li>It answers questions about past meetings.</li>
+  <li>It prepares briefings before an appointment, from meetings that share people or a title.</li>
+  <li>It keeps the client sheet (<code>ficha.md</code>: contacts, dated decisions, open commitments, topics).</li>
+  <li>It creates calendar events for the accepted <code>proposed_reminders</code>. The calendar the app uses to detect meetings stays read-only; the app does not create events.</li>
+  <li>It prepares email drafts. It does not send them.</li>
+  <li>It can gather all of that into one follow-up calendar.</li>
+</ul>
+<p>When it finishes, it sets <code>analysis_status</code> to <code>done</code>. The same <code>meeting_id</code> is not analyzed again.</p>
+
+<h2 id="alerts">Failure alerts</h2>
+<p>During recording, at most once, and then not again before <code>alert_retry_seconds</code> (5 minutes):</p>
+<ul>
+  <li>The microphone has been silent (level near zero, or the endpoint muted) while there is voice on the system, for longer than <code>mic_silent_seconds</code> (60 s).</li>
+  <li>No system audio has come in for <code>system_silent_seconds</code> (90 s).</li>
+  <li>The device could not be opened, or the stream failed. If you change the default microphone or speaker, capture reopens on the new device and the earlier PCM is kept.</li>
+</ul>
+<p>With <code>silence_toast = true</code>, it also notifies you if both channels have been silent for more than 3 minutes. That alert is off by default.</p>
+<p>Windows notifications depend on a shortcut in the Start menu. If it cannot be created, the log says so and the program continues. The tray menu does not depend on that shortcut.</p>
+
+<h2 id="logs">Logs and problems</h2>
+<p>Log from startup: <code>%LOCALAPPDATA%\meeting-copilot\logs\app.log</code>. Do not print tokens or embeddings.</p>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Symptom</th><th>What to check</th></tr>
+  </thead>
+  <tbody>
+    <tr><td data-label="Symptom">Does not start on its own</td><td data-label="What to check">Does <code>auth-test</code> list events? Is the event between 2 minutes before the start and the end time? In the log, the <code>detección:</code> lines.</td></tr>
+    <tr><td data-label="Symptom">Zoom does not count</td><td data-label="What to check">You need a meeting window class, <code>CptHost.exe</code>, or <code>Zoom.exe</code> with audio. The process alone is not enough.</td></tr>
+    <tr><td data-label="Symptom">Meet does not count</td><td data-label="What to check">The title must start with <code>Meet -</code>, or Chrome or Edge must have audio.</td></tr>
+    <tr><td data-label="Symptom">Teams in Citrix does not count</td><td data-label="What to check"><code>detection.citrix</code> set to <code>true</code>, a Teams event, and audio from <code>wfica32</code>, <code>CDViewer</code>, <code>HdxRtcEngine</code>, or <code>HdxTeams</code>.</td></tr>
+    <tr><td data-label="Symptom">It keeps recording</td><td data-label="What to check">Auto-stop: look for <code>auto-stop:</code> in the log. “Seguir grabando” postpones the stop. A manual recording with no event does not stop itself.</td></tr>
+    <tr><td data-label="Symptom">Transcription is slow</td><td data-label="What to check">You are on the CPU build, or CUDA fell back to the CPU (<code>La GPU no arrancó Whisper</code>).</td></tr>
+    <tr><td data-label="Symptom">It still says <code>Otros</code></td><td data-label="What to check"><code>diarization.enabled</code>, or the neural backend failed. The log says whether it fell back to MFCC.</td></tr>
+    <tr><td data-label="Symptom">A saved name is not applied</td><td data-label="What to check">The voice's backend has to be the same one, and the cosine similarity has to pass <code>threshold</code>.</td></tr>
+    <tr><td data-label="Symptom">There is no long summary</td><td data-label="What to check">That is expected: Trabajo writes it. There is only a draft if there were live notes.</td></tr>
+    <tr><td data-label="Symptom">Ollama</td><td data-label="What to check">One line, <code>ollama: no está</code>. The recording does not fail because of that.</td></tr>
+    <tr><td data-label="Symptom">The first run is slow</td><td data-label="What to check">The Whisper model is downloading and, if needed, sherpa as well.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="update">How to update</h2>
+<ol>
+  <li>Quit <code>meeting-copilot.exe</code> from “Salir” in the tray.</li>
+  <li>Replace the exe with the one from the new artifact (CPU or CUDA, whichever you use).</li>
+  <li>Do not delete <code>%APPDATA%\meeting-copilot\</code> (config, tokens, voices, vocabulary) or <code>%LOCALAPPDATA%\meeting-copilot\models\</code>.</li>
+  <li>Open it again. Startup with Windows still points at the exe if you did not move it. If you changed folders, open it once from the new place so it registers again.</li>
+</ol>
+<p>You do not need to reinstall CUDA DLLs that are already on the PC.</p>
+
+<footer>
+<p><a href="../">meeting-copilot</a> &middot; <a href="../guia/" hreflang="es" lang="es">Español</a> &middot; <a href="../privacy.html">Privacy Policy</a> &middot; <a href="#contents">Top</a></p>
+</footer>
+</body>
+</html>
